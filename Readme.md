@@ -134,6 +134,13 @@ There are still some things that do not work:
 - displaying proper window names
 - capturing the cursor
 
+Chromium and Electron apps running natively on Wayland (for example Obsidian) can ignore mouse and
+touchpad clicks after a pen stroke, until the pointer leaves their window and comes back. To work
+around this, set `WEYLUS_PEN_UP_HOOK` to a program that Weylus runs once the pen has been lifted
+for 200 ms. It gets the pen's last position as two arguments (`x y`, from 0 to 1 across the screen
+the pen is mapped to). On Sway, a hook that moves the cursor off the window and back is enough, for
+example `swaymsg 'seat - cursor set 0 0'` followed by moving it back to where the pen left it.
+
 #### Hardware Acceleration
 On Linux Weylus supports hardware accelerated video encoding through the Video Acceleration API
 (VAAPI) or Nvidia's NVENC. By default hardware acceleration is disabled as quality and stability of

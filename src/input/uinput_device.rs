@@ -46,6 +46,8 @@ pub struct UInputDevice {
     num_stylus_mapping_tries: usize,
     num_touch_mapping_tries: usize,
     x11ctx: Option<X11Context>,
+    // Bumped on every pen event; a pen-up hook runs only if it is unchanged after the delay.
+    pen_up_gen: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl UInputDevice {
@@ -111,7 +113,32 @@ impl UInputDevice {
             num_stylus_mapping_tries: 0,
             num_touch_mapping_tries: 0,
             x11ctx: X11Context::new(),
+            pen_up_gen: Default::default(),
         })
+    }
+
+    /// Chromium/Electron on Wayland ignores mouse clicks after a tablet stroke until the
+    /// pointer leaves and re-enters its surface. If WEYLUS_PEN_UP_HOOK is set, run it
+    /// (with the pen's last relative x y) once the pen has stayed away for 200 ms.
+    fn schedule_pen_up_hook(&self, x: f64, y: f64) {
+        let Ok(hook) = std::env::var("WEYLUS_PEN_UP_HOOK") else {
+            return;
+        };
+        let gen = self.pen_up_gen.clone();
+        let mine = gen.load(std::sync::atomic::Ordering::SeqCst);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            if gen.load(std::sync::atomic::Ordering::SeqCst) != mine {
+                return;
+            }
+            if let Err(err) = std::process::Command::new(&hook)
+                .arg(format!("{x:.5}"))
+                .arg(format!("{y:.5}"))
+                .status()
+            {
+                warn!("Pen-up hook {} failed: {}", hook, err);
+            }
+        });
     }
 
     fn transform_x(&self, x: f64) -> i32 {
@@ -490,6 +517,8 @@ impl InputDevice for UInputDevice {
                     }
                     self.num_touch_mapping_tries += 1;
                 }
+                self.pen_up_gen
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 match event.event_type {
                     PointerEventType::DOWN
                     | PointerEventType::MOVE
@@ -554,6 +583,7 @@ impl InputDevice for UInputDevice {
                         self.send(self.stylus_fd, ET_ABSOLUTE, EC_ABSOLUTE_PRESSURE, 0);
                         self.tool_pen_active = false;
                         self.pen_touching = false;
+                        self.schedule_pen_up_hook(event.x, event.y);
                     }
                 }
                 self.send(
