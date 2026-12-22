@@ -25,10 +25,15 @@ export NPROCS="$(nproc || echo 4)"
 
 if [ "$TARGET_OS" == "windows" ]; then
     if [ "$HOST_OS" == "linux" ]; then
-        export CROSS_COMPILE="x86_64-w64-mingw32-"
-        export FFMPEG_EXTRA_ARGS="--arch=x86_64 --target-os=mingw64 \
-            --cross-prefix=x86_64-w64-mingw32- --enable-nvenc --enable-ffnvcodec \
-            --enable-cuda-llvm --enable-mediafoundation --pkg-config=pkg-config --enable-d3d11va"
+        export MINGW_ARCH="${CARGO_CFG_TARGET_ARCH:-x86_64}"
+        export CROSS_COMPILE="$MINGW_ARCH-w64-mingw32-"
+        export FFMPEG_EXTRA_ARGS="--arch=$MINGW_ARCH --target-os=mingw64 \
+            --cross-prefix=$MINGW_ARCH-w64-mingw32- --enable-mediafoundation \
+            --pkg-config=pkg-config --enable-d3d11va"
+        # ffmpeg only supports nvenc on Windows for x86
+        if [ "$MINGW_ARCH" == "x86_64" ]; then
+            export FFMPEG_EXTRA_ARGS="$FFMPEG_EXTRA_ARGS --enable-nvenc --enable-ffnvcodec --enable-cuda-llvm"
+        fi
         export FFMPEG_CFLAGS="-I$DIST/include"
         export FFMPEG_LIBRARY_PATH="-L$DIST/lib"
     else
@@ -59,7 +64,7 @@ if [ "$ENABLE_LIBNPP" == "y" ]; then
 fi
 
 if [ "$TARGET_OS" == "windows" ] && [ "$HOST_OS" == "linux" ]; then
-    export X264_EXTRA_ARGS="--cross-prefix=x86_64-w64-mingw32- --host=x86_64-w64-mingw32"
+    export X264_EXTRA_ARGS="--cross-prefix=$MINGW_ARCH-w64-mingw32- --host=$MINGW_ARCH-w64-mingw32"
 fi
 ./x264.sh
 if [ "$TARGET_OS" == "linux" ]; then
