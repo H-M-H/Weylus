@@ -865,17 +865,33 @@ class KeyboardHandler {
             return s.classList.contains("hide") || s.classList.contains("vanish");
         }
 
+        // Track remote modifier presses so opening settings cannot swallow their releases.
+        const heldModifiers = new Set<string>();
+        const modifierId = (e: KeyboardEvent) => {
+            if (!["Alt", "AltGraph", "Control", "Meta", "Shift"].includes(e.key))
+                return "";
+            return e.location + ":" + (e.code || e.key);
+        };
+
         d.onkeydown = (e) => {
             if (!settings_hidden())
                 return true;
+            const id = modifierId(e);
+            if (id) {
+                if (e.repeat && !heldModifiers.has(id))
+                    return true;
+                heldModifiers.add(id);
+            }
             if (e.repeat)
                 return this.onEvent(e, "repeat");
             return this.onEvent(e, "down");
         };
         d.onkeyup = (e) => {
-            if (!settings_hidden())
+            const id = modifierId(e);
+            const capture = settings_hidden();
+            if (id ? !heldModifiers.delete(id) : !capture)
                 return true;
-            return this.onEvent(e, "up");
+            return this.onEvent(e, "up", capture);
         };
         d.onkeypress = (e) => {
             if (!settings_hidden())
@@ -886,8 +902,10 @@ class KeyboardHandler {
         };
     }
 
-    onEvent(event: KeyboardEvent, event_type: string) {
+    onEvent(event: KeyboardEvent, event_type: string, capture = true) {
         this.webSocket.send(JSON.stringify({ "KeyboardEvent": new KEvent(event_type, event) }));
+        if (!capture)
+            return true;
         event.preventDefault();
         event.stopPropagation();
         return false;
