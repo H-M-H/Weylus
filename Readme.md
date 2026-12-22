@@ -132,7 +132,12 @@ is required.
 There are still some things that do not work:
 - input mapping for windows
 - displaying proper window names
-- capturing the cursor
+
+On Wayland, the screen-cast portal selects the cursor mode when it opens a capture session.
+To change whether the cursor is visible on a supported backend, set **Capture Cursor** in the
+web client, click **Refresh List**, then choose the window or screen again. Changing the
+checkbox alone does not update the current stream. On KDE Plasma, heed the
+[cursor-capture warning](https://bugs.kde.org/show_bug.cgi?id=435042) before enabling it.
 
 #### Hardware Acceleration
 On Linux Weylus supports hardware accelerated video encoding through the Video Acceleration API
